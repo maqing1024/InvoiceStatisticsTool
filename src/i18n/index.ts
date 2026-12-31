@@ -6,6 +6,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     "app.title": "AI 工具费用统计",
     "app.subtitle": "一期：浏览器本地解析 Cursor / ChatGPT 电子发票，导出报销 Excel。",
     "app.privacy": "文件只在本机解析，不会上传到任何服务器。支出人员优先从文件名获取，可手动修改；文件名未含姓名时，使用已保存的同邮箱姓名补全。",
+    "storage.error": "本地自动保存或恢复失败，请先导出 Excel 备份。",
     "lang.zh": "中文",
     "lang.en": "English",
     "drop.title": "将 PDF 或文件夹拖到此处",
@@ -111,6 +112,7 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     "app.subtitle": "Phase 1: parse Cursor / ChatGPT e-invoices locally in the browser, then export Excel.",
     "app.privacy":
       "Files never leave this computer. Payee names are taken from filenames first and can be edited. If a filename has no name, a saved name for the same invoice email is used.",
+    "storage.error": "Local saving or recovery failed. Please export Excel to back up your data.",
     "lang.zh": "中文",
     "lang.en": "English",
     "drop.title": "Drop PDFs or folders here",
@@ -216,12 +218,20 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
 const STORAGE_KEY = "invoice-tool-lang";
 
 export function readLang(): Lang {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  return saved === "en" ? "en" : "zh";
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved === "en" ? "en" : "zh";
+  } catch {
+    return "zh";
+  }
 }
 
 export function saveLang(lang: Lang): void {
-  localStorage.setItem(STORAGE_KEY, lang);
+  try {
+    localStorage.setItem(STORAGE_KEY, lang);
+  } catch {
+    // Keep language switching usable when browser storage is unavailable.
+  }
 }
 
 export function createTranslator(lang: Lang): Translator {

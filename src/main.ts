@@ -8,6 +8,7 @@ import { formatNotes } from "./parse/notes.ts";
 import { applyPersonToSameEmail, fillEmptyPersons, loadPersonMap, lookupPerson, rememberPerson, savePersonMap } from "./parse/personMap.ts";
 import { extractPdfText } from "./pdf/extract.ts";
 import { filesFromDataTransfer, isInvoicePdf } from "./files/fromDrop.ts";
+import { loadInvoices, saveInvoices } from "./storage/invoices.ts";
 
 type AppState = {
   lang: Lang;
@@ -17,16 +18,19 @@ type AppState = {
   progressTotal: number;
   dragOver: boolean;
   personMap: Record<string, string>;
+  saveFailed: boolean;
 };
 
+const savedInvoices = loadInvoices();
 const state: AppState = {
   lang: readLang(),
-  rows: [],
+  rows: savedInvoices.rows,
   parsing: false,
   progressDone: 0,
   progressTotal: 0,
   dragOver: false,
   personMap: loadPersonMap(),
+  saveFailed: savedInvoices.failed,
 };
 
 function t(key: string, vars?: Record<string, string | number>): string {
@@ -142,6 +146,7 @@ function render(): void {
     </header>
 
     <p class="privacy">${escapeHtml(t("app.privacy"))}</p>
+    <p id="storage-error" class="privacy" role="alert" ${state.saveFailed ? "" : "hidden"}>${escapeHtml(t("storage.error"))}</p>
 
     <section class="drop ${state.dragOver ? "is-over" : ""}" id="dropzone">
       <strong>${escapeHtml(t("drop.title"))}</strong>
@@ -209,6 +214,15 @@ function findRow(id: string): InvoiceRow | undefined {
   return state.rows.find((row) => row.id === id);
 }
 
+function persistInvoices(): void {
+  state.saveFailed = !saveInvoices(state.rows);
+  const message = document.querySelector<HTMLElement>("#storage-error");
+  if (message) {
+    message.hidden = !state.saveFailed;
+    message.textContent = t("storage.error");
+  }
+}
+
 function sortRows(): void {
   state.rows.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.sourceFile.localeCompare(b.sourceFile, "zh"));
 }
@@ -239,6 +253,7 @@ async function parseFiles(files: File[]): Promise<void> {
     fillEmptyPersons(state.rows, state.personMap);
     state.progressDone += 1;
     sortRows();
+    persistInvoices();
     render();
   }
 
@@ -308,6 +323,7 @@ function flushEdits(): void {
   }
   savePersonMap(state.personMap);
   fillEmptyPersons(state.rows, state.personMap);
+  persistInvoices();
 }
 
 function bind(): void {
@@ -338,6 +354,7 @@ function bind(): void {
     }
     if (action === "clear") {
       state.rows = [];
+      persistInvoices();
       render();
       return;
     }
@@ -345,6 +362,7 @@ function bind(): void {
       const row = target.closest("tr");
       if (!row) return;
       state.rows = state.rows.filter((item) => item.id !== row.dataset.id);
+      persistInvoices();
       render();
     }
   });
@@ -358,6 +376,7 @@ function bind(): void {
     }
     if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) {
       const filledOthers = applyFieldEdit(target, true);
+      persistInvoices();
       if (filledOthers) render();
       else refreshKpis();
     }
@@ -367,6 +386,7 @@ function bind(): void {
     const target = event.target;
     if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
     applyFieldEdit(target, false);
+    persistInvoices();
     if (target.dataset.field !== "personName" && target.dataset.field !== "invoiceEmail") {
       refreshKpis();
     }

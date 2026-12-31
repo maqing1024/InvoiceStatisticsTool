@@ -68,5 +68,9 @@ export function loadPersonMap(): Record<string, string> {
 }
 
 export function savePersonMap(map: Record<string, string>): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
+  } catch {
+    // Invoice persistence reports storage failures without interrupting editing.
+  }
 }

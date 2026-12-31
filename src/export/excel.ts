@@ -129,8 +129,24 @@ function buildDetailSheet(rows: InvoiceRow[], t: Translator) {
   sheet["!merges"] = [
     { s: { r: 0, c: 0 }, e: { r: 0, c: 9 } },
     { s: { r: 1, c: 0 }, e: { r: 1, c: 9 } },
+    { s: { r: 2, c: 1 }, e: { r: 2, c: 2 } },
+    { s: { r: 2, c: 8 }, e: { r: 2, c: 9 } },
     { s: { r: rows.length + 4, c: 0 }, e: { r: rows.length + 4, c: 5 } },
   ];
+
+  const peopleCount = new Set(rows.map((row) => row.personName.trim()).filter(Boolean)).size;
+  const statLabel = style({ bg: KPI_BG, color: MUTED, wrap: true });
+  const statValue = style({ bg: KPI_BG, color: NAVY, bold: true });
+  set(sheet, 2, 0, t("summary.total"), statLabel);
+  set(sheet, 2, 1, total, style({ bg: KPI_BG, color: NAVY, bold: true, numFmt: MONEY }));
+  set(sheet, 2, 2, "", statValue);
+  set(sheet, 2, 3, t("summary.peopleCount"), statLabel);
+  set(sheet, 2, 4, peopleCount, statValue);
+  set(sheet, 2, 5, t("summary.invoiceCountLabel"), statLabel);
+  set(sheet, 2, 6, rows.length, statValue);
+  set(sheet, 2, 7, t("summary.dateRange"), statLabel);
+  set(sheet, 2, 8, min && max ? `${min} ~ ${max}` : "—", statValue);
+  set(sheet, 2, 9, "", statValue);
 
   const headers = [
     t("table.date"),
@@ -173,7 +189,7 @@ function buildDetailSheet(rows: InvoiceRow[], t: Translator) {
 
   sheet["!ref"] = `A1:J${totalRow + 1}`;
   sheet["!cols"] = [{ wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 16 }, { wch: 28 }, { wch: 12 }, { wch: 18 }, { wch: 62 }, { wch: 36 }, { wch: 18 }];
-  sheet["!rows"] = [{ hpt: 32 }, { hpt: 18 }, { hpt: 8 }, { hpt: 24 }, ...rows.map(() => ({ hpt: 36 })), { hpt: 26 }];
+  sheet["!rows"] = [{ hpt: 32 }, { hpt: 18 }, { hpt: 28 }, { hpt: 24 }, ...rows.map(() => ({ hpt: 36 })), { hpt: 26 }];
   return sheet;
 }
 

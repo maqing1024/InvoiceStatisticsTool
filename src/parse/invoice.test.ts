@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TextItem } from "../domain/types.ts";
-import { extractBillToEmail, parseEnglishDate, parseInvoice } from "./invoice.ts";
+import { errorRow, extractBillToEmail, parseEnglishDate, parseInvoice } from "./invoice.ts";
+import { fillEmptyPersons } from "./personMap.ts";
 import { formatNotes } from "./notes.ts";
 import { createTranslator } from "../i18n/index.ts";
 
@@ -58,14 +59,14 @@ describe("Bill to email", () => {
 });
 
 describe("parseInvoice", () => {
-  it("builds one Cursor subscription row and leaves payee empty", () => {
+  it("builds one Cursor subscription row and uses the filename payee", () => {
     const row = parseInvoice({
       items: cursorItems(),
       fullText: cursorText,
       filename: "张三_cursor_订阅费用_20.pdf",
     });
 
-    expect(row.personName).toBe("");
+    expect(row.personName).toBe("张三");
     expect(row.nameHint).toBe("张三");
     expect(row.invoiceEmail).toBe("finance@example.com");
     expect(row.date).toBe("2025-05-07");
@@ -86,7 +87,7 @@ describe("parseInvoice", () => {
       filename: "张三_cursor_流量费用_21.98.pdf",
     });
     expect(row.expenseType).toBe("usage");
-    expect(row.personName).toBe("");
+    expect(row.personName).toBe("张三");
     expect(row.warnings).toContain("amount_mismatch");
   });
 
@@ -111,7 +112,7 @@ describe("parseInvoice", () => {
     expect(row.platform).toBe("chatgpt");
     expect(row.expenseType).toBe("subscription");
     expect(row.invoiceEmail).toBe("hana@example.com");
-    expect(row.personName).toBe("");
+    expect(row.personName).toBe("王五");
     expect(row.date).toBe("2026-08-01");
   });
 
@@ -182,7 +183,7 @@ describe("parseInvoice", () => {
       filename: "张三_cursor_流量费用_20.pdf",
     });
     expect(row.expenseType).toBe("subscription");
-    expect(row.personName).toBe("");
+    expect(row.personName).toBe("张三");
   });
 
   it("keeps status paid even when the invoice says Amount due", () => {
@@ -228,7 +229,7 @@ describe("parseInvoice", () => {
     expect(row.platform).toBe("claude");
     expect(row.expenseType).toBe("subscription");
     expect(row.invoiceEmail).toBe("ada@example.com");
-    expect(row.personName).toBe("");
+    expect(row.personName).toBe("李雷");
     expect(row.product).toBe("Claude Pro");
     expect(row.amount).toBe(20);
   });
@@ -254,9 +255,36 @@ describe("parseInvoice", () => {
     expect(row.platform).toBe("midjourney");
     expect(row.expenseType).toBe("subscription");
     expect(row.invoiceEmail).toBe("bob@example.com");
-    expect(row.personName).toBe("");
+    expect(row.personName).toBe("韩梅梅");
     expect(row.product).toBe("Midjourney Standard");
     expect(row.amount).toBe(30);
+  });
+});
+
+describe("filename payee priority", () => {
+  it("prefers the filename over a conflicting saved email name and preserves manual edits", () => {
+    const row = parseInvoice({ items: cursorItems(), fullText: cursorText, filename: "张三_cursor.pdf" });
+    fillEmptyPersons([row], { "finance@example.com": "李四" });
+    expect(row.personName).toBe("张三");
+    row.personName = "王五";
+    fillEmptyPersons([row], { "finance@example.com": "李四" });
+    expect(row.personName).toBe("王五");
+  });
+
+  it("falls back to the saved email name only when the filename has no payee", () => {
+    const row = parseInvoice({ items: cursorItems(), fullText: cursorText, filename: "cursor.pdf" });
+    expect(row.personName).toBe("");
+    fillEmptyPersons([row], { "finance@example.com": "李四" });
+    expect(row.personName).toBe("李四");
+  });
+
+  it("retains the filename payee for scanned and failed PDFs", () => {
+    const scanned = parseInvoice({ items: [], fullText: "", filename: "张三_cursor.pdf" });
+    expect(scanned.personName).toBe("张三");
+    expect(scanned.warnings).toContain("no_text");
+    const failed = errorRow("李四_ChatGPT.pdf", "Invalid PDF");
+    expect(failed.personName).toBe("李四");
+    expect(failed.warnings).toContain("parse_error");
   });
 });
 

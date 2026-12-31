@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseFilename } from "./filename.ts";
 
 describe("parseFilename", () => {
-  it("reads platform, usage type, amount, and a name hint without using the name as payee", () => {
+  it("reads platform, usage type, amount, and a name hint", () => {
     const hint = parseFilename("张三_cursor_流量费用_21.98.pdf");
     expect(hint.platform).toBe("cursor");
     expect(hint.expenseType).toBe("usage");
@@ -29,6 +29,12 @@ describe("parseFilename", () => {
     const hint = parseFilename("Invoice-DEMO0006-0001.pdf");
     expect(hint.nameHint).toBeNull();
     expect(hint.platform).toBeNull();
+  });
+
+  it("trims filename payees and does not treat generic Chinese document titles as names", () => {
+    expect(parseFilename(" 张三 _cursor.pdf").nameHint).toBe("张三");
+    expect(parseFilename("发票_cursor.pdf").nameHint).toBeNull();
+    expect(parseFilename("订阅费用.pdf").nameHint).toBeNull();
   });
 
   it("reads Claude and Midjourney filenames", () => {

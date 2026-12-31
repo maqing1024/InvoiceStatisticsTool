@@ -26,8 +26,8 @@ export function parseFilename(filename: string): FilenameHint {
     amount = Number(amountMatch[1].replace('$', ''))
   }
 
-  const prefix = base.split('_')[0] ?? ''
-  const nameHint = CJK.test(prefix) ? prefix : null
+  const prefix = (base.split('_')[0] ?? '').trim()
+  const nameHint = CJK.test(prefix) && !/发票|账单|费用|订阅|流量|退款/.test(prefix) ? prefix : null
 
   return { platform, expenseType, amount, nameHint }
 }

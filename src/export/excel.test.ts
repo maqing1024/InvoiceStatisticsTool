@@ -67,6 +67,16 @@ describe('excel workbook', () => {
     expect(wb.SheetNames).toEqual(['费用明细', '汇总统计'])
     const detail = wb.Sheets['费用明细']
     expect(detail.A1.v).toContain('2026-08-27 之后 AI 工具费用统计')
+    expect(detail.A3.v).toBe('总金额')
+    expect(detail.B3.v).toBe(87.44)
+    expect(detail.B3.t).toBe('n')
+    expect(detail.B3.z).toContain('US$')
+    expect(detail.D3.v).toBe('支出人数')
+    expect(detail.E3.v).toBe(2)
+    expect(detail.F3.v).toBe('发票笔数')
+    expect(detail.G3.v).toBe(2)
+    expect(detail.H3.v).toBe('费用日期区间')
+    expect(detail.I3.v).toBe('2026-08-27 ~ 2026-08-28')
     expect(detail.A4.v).toBe('时间')
     expect(detail.B4.v).toBe('平台')
     expect(detail.C4.v).toBe('支出类型')
@@ -87,5 +97,30 @@ describe('excel workbook', () => {
     expect(detail.A7.v).toBe('总金额（USD）')
     expect(detail.G7.v).toBe(87.44)
     expect(wb.Sheets['汇总统计'].A1.v).toBe('费用汇总统计')
+  })
+
+  it('counts unique nonempty payees and uses the earliest and latest nonempty dates', () => {
+    const detail = buildWorkbook([
+      row({ personName: ' 张三 ', date: '2026-10-01', amount: 20 }),
+      row({ id: '2', personName: '张三', date: '2026-08-01', amount: -5 }),
+      row({ id: '3', personName: '李四', date: '', amount: null }),
+      row({ id: '4', personName: ' ', date: '2026-09-01', amount: 0 }),
+    ], t).Sheets['费用明细']
+    expect(detail.B3.v).toBe(15)
+    expect(detail.E3.v).toBe(2)
+    expect(detail.G3.v).toBe(4)
+    expect(detail.I3.v).toBe('2026-08-01 ~ 2026-10-01')
+    expect(detail.G9.v).toBe(detail.B3.v)
+  })
+
+  it('exports empty statistics without inventing dates or payees, including English labels', () => {
+    const en = createTranslator('en')
+    const wb = buildWorkbook([], en)
+    const detail = wb.Sheets[en('excel.sheetDetail')]
+    expect(detail.B3.v).toBe(0)
+    expect(detail.D3.v).toBe('Payee count')
+    expect(detail.E3.v).toBe(0)
+    expect(detail.G3.v).toBe(0)
+    expect(detail.I3.v).toBe('—')
   })
 })

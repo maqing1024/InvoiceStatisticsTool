@@ -1,0 +1,21 @@
+{
+  "name": "invoicestatisticstool",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^5.4.19",
+    "vitest": "^2.1.9"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^5.4.624",
+    "xlsx-js-style": "^1.2.0"
+  }
+}

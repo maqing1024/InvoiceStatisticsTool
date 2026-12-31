@@ -4,6 +4,16 @@
 
 支持识别 Cursor、ChatGPT、Claude 和 Midjourney 发票，提取日期、邮箱、含税金额、发票号及订阅信息。可按人员、平台、支出类型和月份汇总费用，支持中英文界面。
 
+## 在线使用
+
+访问 [AI 工具费用统计](https://maqing1024.github.io/InvoiceStatisticsTool/)，即可在浏览器中导入发票并导出 Excel。
+
+## GitHub Pages 部署
+
+仓库的 Settings → Pages → Build and deployment → Source 选择 **GitHub Actions**。每次推送到 `master` 分支后，部署工作流会自动运行测试、构建并发布 `dist`；也可在 Actions 中手动运行 `Deploy to GitHub Pages`。
+
+线上构建使用仓库名称作为资源路径前缀，本地开发仍沿用相对路径配置。
+
 ## 本地运行
 
 建议使用 Node.js 22 LTS。

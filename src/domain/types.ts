@@ -28,6 +28,11 @@ export type FilenameHint = {
 }
 
 export type InvoiceRow = {
+  importIdentity?: {
+    fileHash: string | null
+    documentKey: string | null
+    fallbackKey: string | null
+  }
   id: string
   sourceFile: string
   date: string

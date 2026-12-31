@@ -1,5 +1,5 @@
 import "./style.css";
-import type { ExpenseType, InvoiceRow, Platform } from "./domain/types.ts";
+import type { ExpenseType, InvoiceRow, Platform, TextItem } from "./domain/types.ts";
 import { aggregateBy, dateRange, personLabel, totalAmount as sumAmount, uniqueLabels } from "./export/summary.ts";
 import { createTranslator, readLang, saveLang, type Lang, type Translator } from "./i18n/index.ts";
 import { errorRow, parseInvoice } from "./parse/invoice.ts";
@@ -9,6 +9,7 @@ import { applyPersonToSameEmail, fillEmptyPersons, loadPersonMap, lookupPerson, 
 import { extractPdfText } from "./pdf/extract.ts";
 import { filesFromDataTransfer, isInvoicePdf } from "./files/fromDrop.ts";
 import { loadInvoices, saveInvoices } from "./storage/invoices.ts";
+import { createImportIdentity, findDuplicate, fingerprintFile } from "./parse/duplicates.ts";
 
 type AppState = {
   lang: Lang;
@@ -19,6 +20,7 @@ type AppState = {
   dragOver: boolean;
   personMap: Record<string, string>;
   saveFailed: boolean;
+  duplicates: { filename: string; existingFilename: string }[];
 };
 
 const savedInvoices = loadInvoices();
@@ -31,6 +33,7 @@ const state: AppState = {
   dragOver: false,
   personMap: loadPersonMap(),
   saveFailed: savedInvoices.failed,
+  duplicates: [],
 };
 
 function t(key: string, vars?: Record<string, string | number>): string {
@@ -175,6 +178,11 @@ function render(): void {
       </div>
     </section>
 
+    ${state.duplicates.length ? `<section id="duplicate-notice" class="privacy" role="status" aria-live="polite">
+      <strong>${escapeHtml(t("import.duplicates", { n: state.duplicates.length }))}</strong>
+      <ul>${state.duplicates.map(({ filename, existingFilename }) => `<li>${escapeHtml(t("import.duplicateFile", { filename, existingFilename }))}</li>`).join("")}</ul>
+    </section>` : ""}
+
     ${hasRows ? renderKpis() : ""}
 
     ${
@@ -234,26 +242,34 @@ async function parseFiles(files: File[]): Promise<void> {
   state.parsing = true;
   state.progressDone = 0;
   state.progressTotal = pdfs.length;
+  state.duplicates = [];
   render();
 
   for (const file of pdfs) {
+    let row: InvoiceRow;
+    let items: TextItem[] = [];
+    let fileHash: string | null = null;
     try {
-      const extracted = await extractPdfText(await file.arrayBuffer());
-      state.rows.push(
-        parseInvoice({
-          items: extracted.items,
-          fullText: extracted.fullText,
-          filename: file.name,
-        }),
-      );
+      const data = await file.arrayBuffer();
+      fileHash = await fingerprintFile(data);
+      const extracted = await extractPdfText(data);
+      items = extracted.items;
+      row = parseInvoice({ items, fullText: extracted.fullText, filename: file.name });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      state.rows.push(errorRow(file.name, message));
+      row = errorRow(file.name, message);
     }
-    fillEmptyPersons(state.rows, state.personMap);
+    row.importIdentity = createImportIdentity(row, fileHash, items);
+    const duplicate = findDuplicate(row, state.rows);
+    if (duplicate) {
+      state.duplicates.push({ filename: file.name, existingFilename: duplicate.sourceFile });
+    } else {
+      state.rows.push(row);
+      fillEmptyPersons(state.rows, state.personMap);
+      sortRows();
+      persistInvoices();
+    }
     state.progressDone += 1;
-    sortRows();
-    persistInvoices();
     render();
   }
 
@@ -354,6 +370,7 @@ function bind(): void {
     }
     if (action === "clear") {
       state.rows = [];
+      state.duplicates = [];
       persistInvoices();
       render();
       return;

@@ -7,6 +7,8 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     "app.subtitle": "一期：浏览器本地解析 Cursor / ChatGPT 电子发票，导出报销 Excel。",
     "app.privacy": "文件只在本机解析，不会上传到任何服务器。支出人员优先从文件名获取，可手动修改；文件名未含姓名时，使用已保存的同邮箱姓名补全。",
     "storage.error": "本地自动保存或恢复失败，请先导出 Excel 备份。",
+    "import.duplicates": "已跳过 {n} 张重复账单。",
+    "import.duplicateFile": "{filename}（已存在：{existingFilename}）",
     "lang.zh": "中文",
     "lang.en": "English",
     "drop.title": "将 PDF 或文件夹拖到此处",
@@ -113,6 +115,8 @@ const MESSAGES: Record<Lang, Record<string, string>> = {
     "app.privacy":
       "Files never leave this computer. Payee names are taken from filenames first and can be edited. If a filename has no name, a saved name for the same invoice email is used.",
     "storage.error": "Local saving or recovery failed. Please export Excel to back up your data.",
+    "import.duplicates": "Skipped {n} duplicate invoice(s).",
+    "import.duplicateFile": "{filename} (already imported as {existingFilename})",
     "lang.zh": "中文",
     "lang.en": "English",
     "drop.title": "Drop PDFs or folders here",

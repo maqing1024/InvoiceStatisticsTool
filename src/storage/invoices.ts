@@ -12,13 +12,18 @@ function isInvoiceRow(value: unknown): value is InvoiceRow {
   const strings = ['id', 'sourceFile', 'date', 'personName', 'invoiceEmail', 'invoiceNumber', 'product', 'period', 'taxRate']
   const nullableStrings = ['notesOverride', 'nameHint', 'error']
   const amounts = ['amount', 'filenameAmount']
+  const identity = row.importIdentity
+  const validIdentity = identity === undefined || (!!identity && typeof identity === 'object' && !Array.isArray(identity) &&
+    'fileHash' in identity && (identity.fileHash === null || (typeof identity.fileHash === 'string' && /^[a-f0-9]{64}$/.test(identity.fileHash))) &&
+    'documentKey' in identity && (identity.documentKey === null || typeof identity.documentKey === 'string') &&
+    'fallbackKey' in identity && (identity.fallbackKey === null || typeof identity.fallbackKey === 'string'))
   return strings.every((key) => typeof row[key] === 'string') &&
     row.id !== '' &&
     nullableStrings.every((key) => row[key] === null || typeof row[key] === 'string') &&
     amounts.every((key) => row[key] === null || (typeof row[key] === 'number' && Number.isFinite(row[key]))) &&
     typeof row.platform === 'string' && PLATFORMS.includes(row.platform) &&
     typeof row.expenseType === 'string' && TYPES.includes(row.expenseType) &&
-    row.status === 'paid' && row.currency === 'USD' && typeof row.hasCredit === 'boolean' &&
+    row.status === 'paid' && row.currency === 'USD' && typeof row.hasCredit === 'boolean' && validIdentity &&
     Array.isArray(row.warnings) && row.warnings.every((warning) => typeof warning === 'string' && WARNINGS.includes(warning))
 }
 

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { webcrypto } from 'node:crypto'
 import { errorRow } from './parse/invoice.ts'
 import { loadInvoices, saveInvoices } from './storage/invoices.ts'
 
@@ -7,7 +8,7 @@ const { extract, exportExcel } = vi.hoisted(() => ({ extract: vi.fn(), exportExc
 vi.mock('./pdf/extract.ts', () => ({ extractPdfText: extract }))
 vi.mock('./export/excel.ts', () => ({ exportExcel }))
 
-const extracted = { items: [], fullText: 'OpenAI Invoice number DEMO-001 Date of issue October 1, 2026 Total $20.00' }
+const extracted = { items: [], fullText: 'OpenAI Invoice number DEMO-001 Date of issue October 1, 2026 $20.00 USD due October 1, 2026 Total $20.00' }
 
 async function openPage() {
   vi.resetModules()
@@ -15,11 +16,12 @@ async function openPage() {
   await import('./main.ts')
 }
 
-function importFiles(names: string[]) {
+function importFiles(names: string[], contents = names) {
   const input = document.querySelector<HTMLInputElement>('#file-input')!
-  const files = names.map((name) => {
-    const file = new File(['sample'], name, { type: 'application/pdf' })
-    Object.defineProperty(file, 'arrayBuffer', { value: async () => new ArrayBuffer(0) })
+  const files = names.map((name, index) => {
+    const bytes = new TextEncoder().encode(contents[index])
+    const file = new File([bytes], name, { type: 'application/pdf' })
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.slice().buffer })
     return file
   })
   Object.defineProperty(input, 'files', { value: files, configurable: true })
@@ -33,11 +35,15 @@ function edit(field: string, value: string, event = 'input') {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('crypto', webcrypto)
   localStorage.clear()
   extract.mockReset().mockResolvedValue(extracted)
   exportExcel.mockReset()
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('automatic invoice saving', () => {
   it('saves imported data and each edit before blur, and restores it after reopening the page', async () => {
@@ -82,7 +88,7 @@ describe('automatic invoice saving', () => {
     importFiles(['张三_ChatGPT.pdf', '李四_ChatGPT.pdf'])
     await vi.waitFor(() => expect(extract).toHaveBeenCalledTimes(2))
     expect(loadInvoices().rows).toHaveLength(1)
-    finish(extracted)
+    finish({ ...extracted, fullText: extracted.fullText.replace('DEMO-001', 'DEMO-002') })
     await vi.waitFor(() => expect(loadInvoices().rows).toHaveLength(2))
   })
 
@@ -118,5 +124,71 @@ describe('automatic invoice saving', () => {
     await openPage()
     expect(document.querySelector('h1')!.textContent).toBe('AI 工具费用统计')
     expect(document.querySelector<HTMLElement>('#storage-error')!.hidden).toBe(false)
+  })
+})
+
+describe('duplicate imports', () => {
+  it('skips duplicates within one batch and lists the skipped files', async () => {
+    await openPage()
+    importFiles(['张三_ChatGPT.pdf', '张三_ChatGPT.pdf', '改名_ChatGPT.pdf'])
+    await vi.waitFor(() => expect(document.querySelector('#duplicate-notice')?.textContent).toContain('已跳过 2 张重复账单'))
+    expect(loadInvoices().rows).toHaveLength(1)
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(1)
+    expect(document.querySelector('#duplicate-notice')!.textContent).toContain('改名_ChatGPT.pdf')
+    expect(document.querySelector('.toolbar .meta')!.textContent).toContain('20.00 USD')
+  })
+
+  it('keeps manual edits and immutable invoice identity after reopening, even for a different PDF copy', async () => {
+    await openPage()
+    importFiles(['张三_ChatGPT.pdf'])
+    await vi.waitFor(() => expect(loadInvoices().rows).toHaveLength(1))
+    edit('invoiceNumber', 'MANUALLY-EDITED')
+    edit('personName', '人工姓名')
+    edit('amount', '25.50')
+    edit('notes', '人工备注')
+    edit('expenseType', 'refund', 'change')
+    const saved = loadInvoices().rows[0]
+    await openPage()
+    importFiles(['重新下载_ChatGPT.pdf'])
+    await vi.waitFor(() => expect(document.querySelector('#duplicate-notice')).not.toBeNull())
+    expect(loadInvoices().rows).toEqual([saved])
+    expect(document.querySelector<HTMLInputElement>('[data-field="personName"]')!.value).toBe('人工姓名')
+  })
+
+  it('keeps a payment and its refund separate while skipping copies of each', async () => {
+    const refund = { items: [], fullText: 'OpenAI Invoice number DEMO-001 Date issued October 1, 2026 $5.00 refunded on October 2, 2026' }
+    extract.mockReset().mockResolvedValueOnce(extracted).mockResolvedValueOnce(refund).mockResolvedValueOnce(extracted).mockResolvedValueOnce(refund)
+    await openPage()
+    importFiles(['张三_ChatGPT.pdf', '张三_ChatGPT_退款.pdf', '付款副本.pdf', '退款副本.pdf'])
+    await vi.waitFor(() => expect(document.querySelector('#duplicate-notice')?.textContent).toContain('已跳过 2 张重复账单'))
+    const rows = loadInvoices().rows
+    expect(rows).toHaveLength(2)
+    expect(rows.map((row) => row.amount)).toEqual([20, -5])
+    document.querySelector<HTMLButtonElement>('[data-action="export"]')!.click()
+    await vi.waitFor(() => expect(exportExcel).toHaveBeenCalled())
+    expect(exportExcel.mock.calls[0][0]).toHaveLength(2)
+    expect(document.querySelector('.toolbar .meta')!.textContent).toContain('15.00 USD')
+  })
+
+  it('detects duplicates against older saved records and allows importing again after removal', async () => {
+    saveInvoices([{ ...errorRow('张三_ChatGPT.pdf', 'old'), invoiceNumber: 'DEMO-001', date: '2026-10-01', amount: 20 }])
+    await openPage()
+    importFiles(['副本_ChatGPT.pdf'])
+    await vi.waitFor(() => expect(document.querySelector('#duplicate-notice')).not.toBeNull())
+    expect(loadInvoices().rows).toHaveLength(1)
+    document.querySelector<HTMLButtonElement>('[data-action="delete"]')!.click()
+    importFiles(['副本_ChatGPT.pdf'])
+    await vi.waitFor(() => expect(loadInvoices().rows).toHaveLength(1))
+    expect(loadInvoices().rows[0].sourceFile).toBe('副本_ChatGPT.pdf')
+    expect(document.querySelector('#duplicate-notice')).toBeNull()
+  })
+
+  it('recognizes renamed files without invoice numbers using content, but accepts different files with the same name', async () => {
+    extract.mockReset().mockResolvedValue({ items: [], fullText: '' })
+    await openPage()
+    importFiles(['扫描件.pdf', '改名扫描件.pdf', '扫描件.pdf'], ['identical bytes', 'identical bytes', 'different bytes'])
+    await vi.waitFor(() => expect(extract).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() => expect(loadInvoices().rows).toHaveLength(2))
+    expect(document.querySelector('#duplicate-notice')!.textContent).toContain('已跳过 1 张重复账单')
   })
 })

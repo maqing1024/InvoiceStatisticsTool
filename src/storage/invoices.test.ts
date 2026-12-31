@@ -29,6 +29,13 @@ describe('invoice persistence', () => {
     expect(localStorage.getItem('invoice-tool-lang')).toBe('en')
   })
 
+  it('preserves immutable duplicate-detection metadata alongside edited records', () => {
+    const rows = [{ ...errorRow('张三_cursor.pdf', 'error'), personName: '修改后姓名',
+      importIdentity: { fileHash: 'a'.repeat(64), documentKey: '["cursor","payment","DEMO-001"]', fallbackKey: '["cursor","payment","DEMO-001"]' } }]
+    expect(saveInvoices(rows)).toBe(true)
+    expect(loadInvoices()).toEqual({ rows, failed: false })
+  })
+
   it.each([
     'not json',
     JSON.stringify({ version: 2, rows: [] }),

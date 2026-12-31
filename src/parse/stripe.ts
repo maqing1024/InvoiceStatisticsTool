@@ -108,8 +108,10 @@ const DATE_AFTER_LABEL = /([A-Za-z]+\s+\d{1,2},?\s+\d{4}|\d{4}-\d{2}-\d{2})/i;
 
 export function extractInvoiceDate(items: TextItem[], fullText: string): string {
   return (
+    extractLabeledDate(items, fullText, /refunded on/i, /refunded on/i) ||
     extractLabeledDate(items, fullText, /date\s*paid/i, /Date\s*paid/i) ||
     extractLabeledDate(items, fullText, /date of issue/i, /Date of issue/i) ||
+    extractLabeledDate(items, fullText, /date issued/i, /Date issued/i) ||
     extractLabeledDate(items, fullText, /invoice\s*date/i, /Invoice\s*date/i)
   );
 }
@@ -146,7 +148,9 @@ function dateBesideOrBelow(items: TextItem[], label: TextItem, pattern: RegExp):
 export function extractInvoiceNumber(items: TextItem[], fullText: string): string {
   const label = items.find((item) => /invoice number|invoice reference/i.test(item.str));
   if (label) {
-    const inline = label.str.replace(/invoice number|invoice reference/i, "").trim();
+    const sameLine = items.filter((item) => Math.abs(item.y - label.y) <= 5 && item.x >= label.x)
+      .sort((a, b) => a.x - b.x).map((item) => item.str).join(" ");
+    const inline = sameLine.replace(/invoice number|invoice reference/i, "").replace(/\s*[\u0000–—-]\s*/g, "-").trim();
     const inlineMatch = inline.match(/^([A-Z0-9][A-Z0-9\-]{3,})/i);
     if (inlineMatch) return inlineMatch[1].toUpperCase();
     const nearby = items.filter((item) => Math.abs(item.y - label.y) <= 8 && item.x > label.x).sort((a, b) => a.x - b.x);
@@ -172,7 +176,7 @@ function parseMoney(raw: string): number | null {
 
 export function extractTotal(lines: Line[], fullText: string): number | null {
   for (const line of [...lines].reverse()) {
-    if (/\bsubtotal\b/i.test(line.text)) continue;
+    if (/\bsubtotal\b|\btotal excluding tax\b|\btotal refunded\b/i.test(line.text)) continue;
     const total = line.text.match(/\btotal\b[^0-9\-]*(-?\$?\s*[\d,]+\.\d{2}|\([\d,]+\.\d{2}\))/i);
     if (total) return parseMoney(total[1]);
   }
@@ -182,6 +186,25 @@ export function extractTotal(lines: Line[], fullText: string): number | null {
   }
   const banner = fullText.match(/(-?\$?\s*[\d,]+\.\d{2})\s+USD due/i);
   return banner ? parseMoney(banner[1]) : null;
+}
+
+export function isRefundDocument(lines: Line[]): boolean {
+  return lines.some((line) => /^(?:refund|credit note)$/i.test(line.text) || /\brefunded on\b|\btotal refunded\b/i.test(line.text));
+}
+
+export function extractRefundAmount(lines: Line[], fullText: string): number | null {
+  // A refund may be partial: never use the original Total or Amount paid.
+  for (const pattern of [/^total refunded\b/i, /^refunded on\b/i]) {
+    for (const line of [...lines].reverse()) {
+      if (!pattern.test(line.text)) continue;
+      const matches = [...line.text.matchAll(/(?:-?\$\s*[\d,]+\.\d{2})/g)];
+      const value = matches.length ? parseMoney(matches[matches.length - 1][0]) : null;
+      if (value !== null) return -Math.abs(value);
+    }
+  }
+  const banner = fullText.match(/(-?\$\s*[\d,]+\.\d{2})\s+refunded on\b/i);
+  const value = banner ? parseMoney(banner[1]) : null;
+  return value === null ? null : -Math.abs(value);
 }
 
 export function extractLineItems(lines: Line[]): string[] {
@@ -195,7 +218,9 @@ export function extractLineItems(lines: Line[]): string[] {
 }
 
 export function extractPeriod(fullText: string, lineItems: string[]): string {
-  const source = `${lineItems.join(" ")}\n${fullText}`;
+  const source = `${lineItems.join(" ")}\n${fullText}`.replaceAll("\u0000", "-");
+  const fullYears = source.match(/([A-Z][a-z]{2,8}\.?\s+\d{1,2},?\s*\d{4}\s*[–—-]\s*[A-Z][a-z]{2,8}\.?\s+\d{1,2},?\s*\d{4})/i);
+  if (fullYears) return fullYears[1].replace(/\s+/g, " ");
   const labeled = source.match(/billing period\s*:?\s*([A-Z][a-z]{2,8}\.?\s+\d{1,2},?\s*\d{4}\s*[–—-]\s*[A-Z][a-z]{2,8}\.?\s+\d{1,2},?\s*\d{4})/i);
   if (labeled) return labeled[1].replace(/\s+/g, " ");
   const matched = source.match(/([A-Z][a-z]{2,8}\.?\s+\d{1,2}\s*[–—-]\s*[A-Z][a-z]{2,8}\.?\s+\d{1,2},?\s*\d{4})/);

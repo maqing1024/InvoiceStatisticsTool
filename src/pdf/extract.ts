@@ -34,6 +34,7 @@ export async function extractPdfText(data: ArrayBuffer): Promise<{
   const doc = await task.promise
   const items: TextItem[] = []
   const pages: string[] = []
+  let pageOffset = 0
 
   try {
     for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
@@ -50,7 +51,7 @@ export async function extractPdfText(data: ArrayBuffer): Promise<{
         items.push({
           str: raw.str,
           x: vx,
-          y: vy,
+          y: vy + pageOffset,
           width: raw.width,
           height: raw.height,
         })
@@ -59,6 +60,7 @@ export async function extractPdfText(data: ArrayBuffer): Promise<{
         else parts.push(' ')
       }
       pages.push(parts.join(''))
+      pageOffset += viewport.height + 20
     }
   } finally {
     await doc.destroy()

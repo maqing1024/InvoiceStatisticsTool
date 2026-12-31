@@ -3,6 +3,12 @@ import type { Translator } from '../i18n/index.ts'
 import { parseEnglishDate } from './stripe.ts'
 
 export function normalizePeriod(period: string): string {
+  const full = period.match(/^([A-Za-z]+\s+\d{1,2},?\s*\d{4})\s*[–—-]\s*([A-Za-z]+\s+\d{1,2},?\s*\d{4})$/)
+  if (full) {
+    const start = parseEnglishDate(full[1])
+    const end = parseEnglishDate(full[2])
+    if (start && end) return `${start}~${end}`
+  }
   const range = period.match(
     /^([A-Za-z]+)\s+(\d{1,2})\s*[–—-]\s*([A-Za-z]+)\s+(\d{1,2}),?\s*(\d{4})$/,
   )

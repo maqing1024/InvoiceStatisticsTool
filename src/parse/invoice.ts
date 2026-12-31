@@ -1,6 +1,7 @@
 import type { ExpenseType, InvoiceRow, Platform, TextItem, WarningCode } from "../domain/types.ts";
 import { parseFilename } from "./filename.ts";
 import { catalogProduct, expenseTypeFromProduct, identifyPlatform, isMerchantEmail } from "./merchants.ts";
+import { parseAppleReceipt } from "./apple.ts";
 import {
   extractBillToEmail,
   extractHasCredit,
@@ -10,6 +11,8 @@ import {
   extractPeriod,
   extractTaxRate,
   extractTotal,
+  extractRefundAmount,
+  isRefundDocument,
   groupLines,
   parseEnglishDate,
 } from "./stripe.ts";
@@ -41,7 +44,7 @@ export function detectExpenseType(input: {
   const text = fullText.toLowerCase();
 
   if (amount !== null && amount < 0) return "refund";
-  if (/\brefund\b|\bcredit note\b|\bcredited\b/.test(text)) return "refund";
+  if (/\brefunded on\b|\btotal refunded\b|\bcredit note\b|\bcredited\b/.test(text)) return "refund";
 
   const fromProduct = expenseTypeFromProduct(product);
   const usageProduct = USAGE_PRODUCT.test(product);
@@ -64,6 +67,11 @@ function newId(): string {
 }
 
 export function parseInvoice(input: { items: TextItem[]; fullText: string; filename: string }): InvoiceRow {
+  input = {
+    ...input,
+    items: input.items.map((item) => ({ ...item, str: item.str.normalize("NFKC") })),
+    fullText: input.fullText.normalize("NFKC"),
+  };
   const filename = parseFilename(input.filename);
   const compact = input.fullText.replace(/\s+/g, " ").trim();
   const warnings: WarningCode[] = [];
@@ -94,17 +102,21 @@ export function parseInvoice(input: { items: TextItem[]; fullText: string; filen
   }
 
   const lines = groupLines(input.items);
-  const invoiceEmail = extractBillToEmail(input.items);
-  const date = extractInvoiceDate(input.items, compact);
-  const invoiceNumber = extractInvoiceNumber(input.items, compact);
-  const amount = extractTotal(lines, compact);
+  const apple = parseAppleReceipt(lines, compact);
+  const refundAmount = extractRefundAmount(lines, compact);
+  const refund = refundAmount !== null || isRefundDocument(lines);
+  const invoiceEmail = apple ? apple.invoiceEmail : extractBillToEmail(input.items);
+  const date = apple ? apple.date : extractInvoiceDate(input.items, compact);
+  const invoiceNumber = apple ? apple.invoiceNumber : extractInvoiceNumber(input.items, compact);
+  const total = apple ? apple.amount : extractTotal(lines, compact);
+  const amount = refund ? refundAmount ?? (total !== null && total < 0 ? total : null) : total;
   const lineItems = extractLineItems(lines);
   const platform = detectPlatform(compact, filename.platform);
   const product = extractProduct(compact, lineItems, platform);
-  const period = extractPeriod(compact, lineItems);
-  const taxRate = extractTaxRate(compact);
+  const period = apple ? apple.period : extractPeriod(compact, lineItems);
+  const taxRate = apple ? "" : extractTaxRate(compact);
   const hasCredit = extractHasCredit(compact, lineItems);
-  const expenseType = detectExpenseType({
+  const expenseType = refund ? "refund" : detectExpenseType({
     fullText: compact,
     product,
     amount,

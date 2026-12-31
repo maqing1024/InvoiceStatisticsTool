@@ -26,7 +26,7 @@ export const MERCHANTS: Merchant[] = [
   {
     id: 'claude',
     fingerprints: [/\banthropic\b/i, /\bclaude\b/i],
-    filenameHints: [/claude/i, /anthropic/i],
+    filenameHints: [/claude/i, /cladue/i, /anthropic/i],
     merchantEmailHosts: ['anthropic.com'],
     products: ['Claude Pro', 'Claude Team', 'Claude Max'],
   },

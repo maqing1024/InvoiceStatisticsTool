@@ -4,6 +4,8 @@
 
 支持识别 Cursor、ChatGPT、Claude 和 Midjourney 发票，提取日期、邮箱、含税金额、发票号及订阅信息。可按人员、平台、支出类型和月份汇总费用，支持中英文界面。
 
+支持 Apple 代扣的 ChatGPT 中文收据、Claude 跨年订阅周期及 Cursor 退款收据。Apple 收据使用含税支付金额和收据日期，退款按实际退回金额记为负数并抵减合计；日期以账单正文为准，不取文件名中的日期。
+
 ## 在线使用
 
 访问 [AI 工具费用统计](https://maqing1024.github.io/InvoiceStatisticsTool/)，即可在浏览器中导入发票并导出 Excel。
